@@ -1,0 +1,1 @@
+{ "name": "bau", "version": "1.0.0", "private": true, "type": "module", "description": "Baú: arquivos guardados no seu Telegram, com pastas, busca e links", "scripts": { "start": "node servidor/index.js", "test": "node --test testes/" }, "dependencies": { "yazl": "^3.3.1" } }

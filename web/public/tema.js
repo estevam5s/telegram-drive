@@ -1,0 +1,1 @@
+try { var t = localStorage.getItem("bau-tema"); document.documentElement.dataset.tema = t === "claro" || t === "escuro" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro"; } catch (e) { document.documentElement.dataset.tema = "claro"; }
