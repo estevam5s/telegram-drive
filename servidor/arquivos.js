@@ -111,7 +111,12 @@ export async function guardarArquivo(arq, { pai = null, nome, mime, tamanho = st
   anotar(velho ? "Nova versão" : "Enviou", nome, id); emitir("pasta", { id: pai }); dep.acordar(300); return { ...mostra(no(id)), repetido: !!repetido };
 }
 let vezMini = Promise.resolve();
-const miniatura = (v) => (vezMini = vezMini.then(() => new Promise((ok) => { const e = um("select mime from versoes where id=?", v), fim = join(MINI, v), t = fim + ".webp"; if (!existsSync(dep.local(v))) return ok(); execFile("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-threads", "1", "-protocol_whitelist", "file", ...(e?.mime.startsWith("video") ? ["-ss", "1"] : []), "-i", dep.local(v), "-frames:v", "1", "-vf", "scale=480:480:force_original_aspect_ratio=decrease", "-quality", "72", t], { timeout: 25_000, killSignal: "SIGKILL" }, (erro) => { try { if (!erro && existsSync(t)) renameSync(t, fim); else rmSync(t, { force: true }); } catch { /* sem miniatura */ } ok(); }); })));
+const miniatura = (v) => (vezMini = vezMini.then(async () => {
+  const e = um("select mime from versoes where id=?", v), video = e?.mime.startsWith("video"), fim = join(MINI, v); if (!existsSync(dep.local(v))) return;
+  const tira = (ext, ini) => new Promise((ok) => { const t = `${fim}.${ext}`; execFile("ffmpeg", ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-threads", "1", "-protocol_whitelist", "file", ...(ini ? ["-ss", ini] : []), "-i", dep.local(v), "-frames:v", "1", "-vf", "scale=480:480:force_original_aspect_ratio=decrease", ...(ext === "webp" ? ["-quality", "72"] : ["-pix_fmt", "yuvj420p", "-q:v", "4"]), t], { timeout: 25_000, killSignal: "SIGKILL" }, (erro) => { let deu = false; try { deu = !erro && existsSync(t) && statSync(t).size > 0; if (deu) renameSync(t, fim); else rmSync(t, { force: true }); } catch { /* sem miniatura */ } ok(deu); }); });
+  // vídeo com menos de um segundo não tem quadro em 1 s; e nem todo ffmpeg grava WebP
+  if (video && ((await tira("webp", "1")) || (await tira("webp")) || (await tira("jpg", "1")))) return; if (!video && (await tira("webp"))) return; await tira("jpg");
+}));
 
 export function numeros() {
   const g = um("select count(*) arquivos,coalesce(sum(tamanho),0) bytes from nos where tipo='arquivo' and lixo is null"), o = um("select count(*) n,coalesce(sum(tamanho),0) b from objetos where estado='pronto'");

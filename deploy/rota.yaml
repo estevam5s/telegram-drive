@@ -1,0 +1,8 @@
+http:
+  routers:
+    bau: { rule: "Host(`bau.77-216-203-35.sslip.io`)", entryPoints: [https], service: bau, tls: { certResolver: letsencrypt } }
+    bau-http: { rule: "Host(`bau.77-216-203-35.sslip.io`)", entryPoints: [http], service: bau, middlewares: [bau-https] }
+  middlewares:
+    bau-https: { redirectScheme: { scheme: https, permanent: true } }
+  services:
+    bau: { loadBalancer: { servers: [{ url: "http://bau:4300" }], responseForwarding: { flushInterval: 100ms } } }
