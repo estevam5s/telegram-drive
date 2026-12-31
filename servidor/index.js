@@ -9,7 +9,7 @@ import yazl from "yazl";
 import { Aviso, MINI, TMP, agora, anotar, emitir, ler, gravar, novoId, ouvir, roda, todos, um } from "./banco.js";
 import * as arq from "./arquivos.js"; import * as dep from "./deposito.js"; import * as tg from "./telegram.js"; import * as p from "./portas.js"; import * as lk from "./links.js"; import * as copia from "./copia.js"; import * as mais from "./mais.js";
 
-const PORTA = Number(process.env.PORTA || 4300), WEB = process.env.WEB || "./web/out", APP = process.env.APP_URL || `http://localhost:${PORTA}`, VERSAO = "2.1.0";
+const PORTA = Number(process.env.PORTA || 4300), WEB = process.env.WEB || "./web/out", APP = process.env.APP_URL || `http://localhost:${PORTA}`, VERSAO = "2.2.0";
 const ipDe = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",").pop().trim();
 const CASA = "https://sistemas.estevamsouza.com.br"; // só nas páginas públicas: chat, botão de topo e contagem de visitas
 const csp = (scripts, publica) => `default-src 'self'; script-src 'self'${scripts}${publica ? " " + CASA : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${publica ? " " + CASA : ""}; media-src 'self' blob:; font-src 'self'; connect-src 'self'${publica ? " " + CASA : ""}; frame-src 'self' blob:${publica ? " " + CASA : ""}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'`;
@@ -67,7 +67,7 @@ rota("GET", "/conteudo/:id", ({ a, q, req, res }) => { if (req.method === "GET" 
 rota("GET", "/mini/:v", ({ a, res }) => miniatura(res, a[0]));
 rota("GET", "/zip", ({ q, res }) => { const l = String(q.ids || "").split(",").filter(Boolean).slice(0, 1000).map(arq.no); return empacotar(res, l, l.length === 1 ? l[0].nome : "Baú"); });
 rota("GET", "/numeros", () => arq.numeros()); rota("GET", "/repetidos", () => arq.repetidos()); rota("GET", "/historico", ({ q }) => mais.historico(q)); rota("GET", "/historico/dias", () => mais.diasAtivos()); rota("GET", "/historico/planilha", ({ res }) => { const b = Buffer.from(mais.planilha()); res.writeHead(200, { ...PADRAO, "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="bau-atividade.csv"', "content-length": b.length, "cache-control": "no-store" }).end(b); });
-rota("GET", "/painel", () => mais.painel()); rota("GET", "/mapa/:id", ({ a }) => mais.mapa(a[0])); rota("GET", "/dentro/:id", ({ a }) => mais.dentroDoZip(a[0]));
+rota("GET", "/painel", () => mais.painel()); rota("GET", "/dia/:d", ({ a }) => mais.noDia(a[0])); rota("GET", "/mapa/:id", ({ a }) => mais.mapa(a[0])); rota("GET", "/dentro/:id", ({ a }) => mais.dentroDoZip(a[0]));
 rota("GET", "/etiquetas", () => mais.etiquetas()); rota("POST", "/etiquetas", async ({ req }) => { const d = await corpo(req); if (!d.de) throw new Aviso("Diga qual etiqueta."); return mais.trocarEtiqueta(d.de, d.para); }); rota("POST", "/etiquetar", async ({ req }) => { const d = await corpo(req); return mais.etiquetar(ids(d), d.por, d.tira); });
 rota("GET", "/colecoes", () => mais.colecoes()); rota("POST", "/colecoes", async ({ req }) => mais.criarColecao(await corpo(req))); rota("DELETE", "/colecoes/:id", ({ a }) => mais.apagarColecao(a[0]));
 rota("GET", "/limpeza", () => mais.limpeza()); rota("POST", "/limpeza/versoes", async ({ req }) => mais.limparVersoes((await corpo(req)).manter)); rota("POST", "/limpeza/repetidos", () => mais.limparRepetidos());

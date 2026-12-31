@@ -8,6 +8,11 @@ create table if not exists pedidos(id text primary key, no text not null referen
 if (!tem("versoes", "conferida")) db.exec("alter table versoes add column conferida integer"); if (!tem("envios", "pedido")) db.exec("alter table envios add column pedido text");
 
 /* ---- visão geral ---- */
+/** O que entrou num dia, por tipo, ao lado do dia anterior. */
+export function noDia(d) {
+  const ini = /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(d + "T03:00:00Z") : NaN; if (!Number.isFinite(ini)) throw new Aviso("Dia inválido."); const por = (a) => todos("select f.familia,count(*) n,sum(v.tamanho) b from versoes v join nos f on f.id=v.no where v.criada>=? and v.criada<? group by f.familia order by b desc", a, a + DIA);
+  return { hoje: por(ini), antes: por(ini - DIA), maiores: todos("select f.id,f.nome,v.tamanho b from versoes v join nos f on f.id=v.no where v.criada>=? and v.criada<? order by v.tamanho desc limit 3", ini, ini + DIA) };
+}
 export function painel() {
   const n = arq.numeros(), desde = agora() - 366 * DIA, dia = (c) => `strftime('%Y-%m-%d',${c}/1000,'unixepoch','-3 hours')`, v = um("select count(*) n,coalesce(sum(estado='pronto'),0) ok,coalesce(sum(conferida is not null),0) conf from versoes"), c = ler("copias", [])[0], canal = ler("canal"), l = lk.todosLinks(), p = pedidos();
   return { arquivos: n.arquivos, bytes: n.bytes, pastas: n.pastas, lixo: n.lixo, telegram: n.telegram, versoes: n.versoes, familias: n.familias, fila: n.fila, disco: n.disco, reserva: Number(process.env.RESERVA_GB || 20) * 1e9,
