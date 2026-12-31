@@ -1,12 +1,11 @@
 // O que cerca os arquivos: visão geral, etiquetas, coleções, limpeza, conferência, busca na internet e pedidos.
 import { createWriteStream, rmSync } from "node:fs"; import { createHash } from "node:crypto"; import { lookup } from "node:dns"; import http from "node:http"; import https from "node:https"; import { BlockList, isIP } from "node:net"; import { join } from "node:path"; import { pipeline } from "node:stream/promises";
 import { Aviso, TMP, agora, anotar, db, emitir, gravar, junto, ler, novoId, ouvir, roda, simples, todos, um } from "./banco.js";
-import { novaSenha } from "./cifra.js"; import * as arq from "./arquivos.js"; import * as dep from "./deposito.js"; import * as tg from "./telegram.js"; import * as lk from "./links.js";
+import { novaSenha } from "./cifra.js"; import * as arq from "./arquivos.js"; import * as dep from "./deposito.js"; import * as tg from "./telegram.js"; import * as lk from "./links.js"; import { indiceZip } from "./ficha.js";
 const DIA = 864e5, tem = (t, c) => db.prepare(`pragma table_info(${t})`).all().some((x) => x.name === c);
 db.exec(`create table if not exists colecoes(id text primary key, nome text not null, filtro text not null, criado integer not null);
 create table if not exists pedidos(id text primary key, no text not null references nos(id) on delete cascade, titulo text not null, texto text not null default '', senha text, expira integer, max_arquivos integer not null, max_bytes integer not null, arquivos integer not null default 0, bytes integer not null default 0, visto integer, criado integer not null);`);
 if (!tem("versoes", "conferida")) db.exec("alter table versoes add column conferida integer"); if (!tem("envios", "pedido")) db.exec("alter table envios add column pedido text");
-const onde = (n) => ({ ...arq.mostra(n), onde: arq.caminho(n.pai).map((x) => x.nome).join(" / ") });
 
 /* ---- visão geral ---- */
 export function painel() {
@@ -35,7 +34,7 @@ export const apagarColecao = (id) => { roda("delete from colecoes where id=?", i
 /* ---- limpeza ---- */
 export function limpeza() {
   const velhas = um("select count(*) n,coalesce(sum(v.tamanho),0) b from versoes v join nos n on n.id=v.no where n.versao<>v.id"), rep = arq.repetidos();
-  return { velhas, repetidos: { grupos: rep.length, sobras: rep.reduce((a, g) => a + g.itens.length - 1, 0) }, vazias: todos("select n.* from nos n where n.tipo='pasta' and n.lixo is null and not exists(select 1 from nos f where f.pai=n.id and f.lixo is null) order by nome limit 200").map(onde), parados: todos("select * from nos where tipo='arquivo' and lixo is null and max(mudado,coalesce(visto,0))<? and tamanho>1000000 order by tamanho desc limit 60", agora() - 180 * DIA).map(onde), lixo: um("select count(*) n,coalesce(sum(tamanho),0) b from nos where lixo is not null and tipo='arquivo'") };
+  return { velhas, repetidos: { grupos: rep.length, sobras: rep.reduce((a, g) => a + g.itens.length - 1, 0) }, vazias: todos("select n.* from nos n where n.tipo='pasta' and n.lixo is null and not exists(select 1 from nos f where f.pai=n.id and f.lixo is null) order by nome limit 200").map(arq.comOnde), parados: todos("select * from nos where tipo='arquivo' and lixo is null and max(mudado,coalesce(visto,0))<? and tamanho>1000000 order by tamanho desc limit 60", agora() - 180 * DIA).map(arq.comOnde), lixo: um("select count(*) n,coalesce(sum(tamanho),0) b from nos where lixo is not null and tipo='arquivo'") };
 }
 export function limparVersoes(manter) {
   manter = Math.max(0, Math.min(50, Math.floor(Number(manter)) || 0)); let n = 0; const l = todos("select no,id from (select v.no,v.id,row_number() over(partition by v.no order by v.criada desc,v.rowid desc) k from versoes v join nos x on x.id=v.no where x.versao<>v.id and v.estado='pronto') where k>?", manter); for (const v of l) { arq.apagarVersao(v.no, v.id); n++; } if (n) anotar("Apagou versões antigas", `${n}`); emitir("pasta", {}); return { apagadas: n };
@@ -89,7 +88,8 @@ export async function fimPedido(p, e) { doPedido(p, e); const r = await arq.conc
 
 /* ---- por dentro do zip, sem baixar o arquivo todo ---- */
 export async function dentroDoZip(id) {
-  const n = arq.no(id), v = um("select * from versoes where id=?", n.versao), le = async (a, b) => { const l = []; for await (const p of dep.conteudo(v.id, a, b)) l.push(p); return Buffer.concat(l); }; if (!v || v.tamanho < 22) throw new Aviso("Não parece um zip."); const ini = Math.max(0, v.tamanho - 65557), f = await le(ini, v.tamanho - 1); let i = f.length - 22; while (i >= 0 && f.readUInt32LE(i) !== 0x06054b50) i--; if (i < 0) throw new Aviso("Este pacote não é um zip que dê para listar."); const total = f.readUInt16LE(i + 10), tam = f.readUInt32LE(i + 12), de = f.readUInt32LE(i + 16); if (de === 0xffffffff || tam > 20e6 || de + tam > v.tamanho) throw new Aviso("Este zip é grande demais para listar aqui."); const c = tam ? await le(de, de + tam - 1) : Buffer.alloc(0), itens = []; for (let p = 0; p + 46 <= c.length && c.readUInt32LE(p) === 0x02014b50 && itens.length < 2000; ) { const a = c.readUInt16LE(p + 28), b = c.readUInt16LE(p + 30), k = c.readUInt16LE(p + 32); itens.push({ nome: c.toString("utf8", p + 46, p + 46 + a), tamanho: c.readUInt32LE(p + 24) }); p += 46 + a + b + k; } return { total, itens };
+  const n = arq.no(id), v = um("select * from versoes where id=?", n.versao); if (!v) throw new Aviso("Este item não tem conteúdo."); const z = await indiceZip(async (a, b) => { const l = []; for await (const p of dep.conteudo(v.id, a, b)) l.push(p); return Buffer.concat(l); }, v.tamanho);
+  if (!z) throw new Aviso("Este pacote não é um zip que dê para listar."); if (z.grande) throw new Aviso("Este zip é grande demais para listar aqui."); return { total: z.total, itens: z.itens.slice(0, 2000).map(({ nome, tamanho }) => ({ nome, tamanho })) };
 }
 
 /* ---- atividade ---- */

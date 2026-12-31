@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Archive, File, FileText, FileType2, Folder, Image, Music, Sheet, Video, X } from "lucide-react";
-import type { Item } from "./api";
+import { AppWindow, Archive, BookOpen, File, FileText, FileType2, Folder, Image, Music, Sheet, Type, Video, X } from "lucide-react";
+import { tempoDe, type Item } from "./api";
 export const Marca = ({ t = 30 }: { t?: number }) => <img src="/icone.svg" width={t} height={t} alt="" className="marca" />;
 export const Logo = () => <span className="logo"><Marca t={34} /><b>Baú</b></span>;
-const ICONES = { imagem: Image, video: Video, audio: Music, pdf: FileType2, texto: FileText, documento: Sheet, pacote: Archive } as const;
-export const FAMILIAS: Record<string, string> = { imagem: "Imagens", video: "Vídeos", audio: "Áudio", pdf: "PDF", texto: "Texto e código", documento: "Documentos", pacote: "Compactados", outro: "Outros" };
+const ICONES = { imagem: Image, video: Video, audio: Music, pdf: FileType2, texto: FileText, documento: Sheet, pacote: Archive, livro: BookOpen, programa: AppWindow, fonte: Type } as const;
+export const FAMILIAS: Record<string, string> = { imagem: "Imagens", video: "Vídeos", audio: "Áudio", pdf: "PDF", texto: "Texto e código", documento: "Documentos", livro: "Livros", pacote: "Compactados", programa: "Programas", fonte: "Fontes", outro: "Outros" };
 export function Icone({ i, t = 20 }: { i: Pick<Item, "tipo" | "familia" | "cor">; t?: number }) { if (i.tipo === "pasta") return <Folder size={t} className="ic ic-pasta" style={i.cor ? { color: i.cor, fill: i.cor } : undefined} />; const C = ICONES[i.familia as keyof typeof ICONES] || File; return <C size={t} className={`ic ic-${i.familia || "outro"}`} strokeWidth={1.7} />; }
+/** Nome que aparece: música e livro usam o título que veio dentro do arquivo. */
+export const tituloDe = (i: Item) => (i.titulo && ["audio", "livro"].includes(i.familia || "") ? i.titulo : i.nome);
+/** Uma linha com o que mais importa de cada tipo. */
+export const resumoDe = (i: Item) => (i.familia === "audio" ? [i.artista, i.album] : [i.familia === "imagem" && i.l && i.a ? `${i.l} x ${i.a}` : "", i.paginas ? `${i.paginas} ${i.paginas === 1 ? "página" : "páginas"}` : ""]).filter(Boolean).join(", ");
+/** Capa de um arquivo, ou o ícone do tipo quando não há o que mostrar. */
+export function Capa({ i, t, url }: { i: Item; t: number; url?: string }) { const [ruim, setRuim] = useState(false); useEffect(() => setRuim(false), [i.versao]); return i.mini && !ruim ? <img src={url || `/api/mini/${i.versao}`} alt="" loading="lazy" draggable={false} onError={() => setRuim(true)} className={`cp cp-${i.familia}${i.mime === "image/svg+xml" ? " cp-svg" : ""}`} /> : <Icone i={i} t={t} />; }
+export const Tempo = ({ i }: { i: Item }) => (i.dur ? <span className="tempo">{tempoDe(i.dur)}</span> : null);
 export function Janela({ titulo, fechar, children, larga }: { titulo: string; fechar: () => void; children: ReactNode; larga?: boolean }) {
   const r = useRef<HTMLDivElement>(null), f = useRef(fechar); f.current = fechar;
   useEffect(() => { const antes = document.activeElement as HTMLElement | null; const c = r.current!; (c.querySelector<HTMLElement>("[data-foco],input,textarea,select") || c).focus(); const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); f.current(); } if (e.key === "Tab") { const l = [...c.querySelectorAll<HTMLElement>("button,a[href],input,select,textarea,[tabindex='0']")].filter((x) => !x.hasAttribute("disabled")); if (!l.length) return; const p = l[0], u = l[l.length - 1]; if (e.shiftKey && document.activeElement === p) { e.preventDefault(); u.focus(); } else if (!e.shiftKey && document.activeElement === u) { e.preventDefault(); p.focus(); } } }; document.addEventListener("keydown", k, true); return () => { document.removeEventListener("keydown", k, true); antes?.focus?.(); }; }, []);
