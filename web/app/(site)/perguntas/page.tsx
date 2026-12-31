@@ -1,0 +1,3 @@
+import type { Metadata } from "next"; import { DUVIDAS } from "@/lib/site"; import { Cabeca } from "@/site/cabeca"; import { Chamada, Perguntas } from "@/site/pecas";
+export const metadata: Metadata = { title: "Perguntas", description: "Respostas diretas sobre espaço, privacidade, segurança e uso do Baú.", alternates: { canonical: "/perguntas" } };
+export default function P() { return <><Cabeca e="Perguntas" t="O que costuma aparecer" x="Escreva uma palavra ou escolha um assunto." /><div className="c estreito sobe-p"><Perguntas l={DUVIDAS} busca grupos /></div><div className="espaco" /><div className="c"><Chamada /></div></>; }

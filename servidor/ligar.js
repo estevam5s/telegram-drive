@@ -1,0 +1,3 @@
+// Liga o bot sem passar pela tela: o token chega pela entrada padrão e nunca aparece na saída.
+let t = ""; for await (const p of process.stdin) t += p; const token = /\d{5,}:[\w-]{30,}/.exec(t)?.[0]; if (!token) { console.error("Não achei um token no arquivo."); process.exit(1); }
+const { ligarBot } = await import("./telegram.js"); try { const s = await ligarBot(token), c = s.codigo; console.log(`Bot ligado: @${s.bot.usuario}`); if (c) console.log(`Agora abra no celular e toque em Começar: https://t.me/${s.bot.usuario}?start=${c}`); process.exit(0); } catch (e) { console.error(e.message); process.exit(1); }

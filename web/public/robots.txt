@@ -1,5 +1,6 @@
 User-agent: *
-Allow: /$
-Allow: /privacidade
 Disallow: /drive
 Disallow: /s/
+Disallow: /r/
+Disallow: /api/
+Sitemap: https://bau.77-216-203-35.sslip.io/sitemap.xml

@@ -33,10 +33,10 @@ export function listar(id, { ordem = "nome", sentido = "asc" } = {}) {
   const p = id === "raiz" || !id ? null : no(id).id, o = ORDENS[ordem] || ORDENS.nome, d = sentido === "desc" ? "desc" : "asc";
   return { pasta: p && mostra(no(p)), caminho: caminho(p), itens: todos(`select * from nos where pai is ? and lixo is null order by tipo desc,${o} ${d} limit 5000`, p).map(mostra) };
 }
-export function procurar({ q = "", familia, etiqueta, dentro, de, ate, maior, limite = 300 }) {
+export function procurar({ q = "", familia, etiqueta, dentro, de, ate, dias, maior, limite = 300 }) {
   const c = ["n.lixo is null"], a = []; for (const p of simples(q).split(/\s+/).filter(Boolean).slice(0, 8)) { c.push("(n.busca like ? escape '\\')"); a.push(`%${p.replace(/[\\%_]/g, "\\$&")}%`); }
   if (familia === "pasta") c.push("n.tipo='pasta'"); else if (familia) { c.push("n.familia=?"); a.push(String(familia)); } if (etiqueta) { c.push("exists(select 1 from json_each(n.etiquetas) where value=?)"); a.push(String(etiqueta)); }
-  if (de) { c.push("n.mudado>=?"); a.push(Number(de)); } if (ate) { c.push("n.mudado<=?"); a.push(Number(ate)); } if (maior) { c.push("n.tamanho>=?"); a.push(Number(maior)); }
+  if (Number(dias) > 0) { c.push("n.mudado>=?"); a.push(agora() - Number(dias) * 864e5); } if (de) { c.push("n.mudado>=?"); a.push(Number(de)); } if (ate) { c.push("n.mudado<=?"); a.push(Number(ate)); } if (maior) { c.push("n.tamanho>=?"); a.push(Number(maior)); }
   let l = todos(`select * from nos n where ${c.join(" and ")} order by n.tipo desc,n.mudado desc limit ${Math.min(Number(limite) || 300, 1000)}`, ...a); if (dentro && dentro !== "raiz") l = l.filter((n) => contem(dentro, n.id) && n.id !== dentro);
   const alvo = simples(q).trim(), peso = (n) => { const x = simples(n.nome); return !alvo || x === alvo ? 0 : x.startsWith(alvo) ? 1 : x.includes(alvo) ? 2 : 3; }; l.sort((x, y) => peso(x) - peso(y));
   return { itens: l.map((n) => ({ ...mostra(n), onde: caminho(n.pai).map((x) => x.nome).join(" / ") })) };
@@ -57,7 +57,7 @@ export function mudar(id, d) {
   if (Array.isArray(d.etiquetas)) roda("update nos set etiquetas=? where id=?", JSON.stringify([...new Set(d.etiquetas.map((e) => String(e).trim().slice(0, 40)).filter(Boolean))].slice(0, 20)), id);
   emitir("pasta", { id: n.pai }); return detalhe(id);
 }
-export function detalhe(id) { const n = no(id), s = { ...mostra(n), descricao: n.descricao, caminho: caminho(n.pai), links: um("select count(*) n from links where no=?", id).n }; if (n.tipo === "arquivo") s.versoes = todos("select id,tamanho,criada,estado,sha from versoes where no=? order by criada desc,rowid desc", id).map((v) => ({ ...v, atual: v.id === n.versao, partes: um("select count(*) n from trechos where versao=?", v.id).n })); else { const l = dentroDe(id).filter((x) => x.tipo === "arquivo" && !x.lixo); s.total = { arquivos: l.length, bytes: l.reduce((a, x) => a + x.tamanho, 0) }; } return s; }
+export function detalhe(id) { const n = no(id), s = { ...mostra(n), descricao: n.descricao, caminho: caminho(n.pai), links: um("select count(*) n from links where no=?", id).n }; if (n.tipo === "arquivo") s.versoes = todos("select id,tamanho,criada,estado,sha,conferida from versoes where no=? order by criada desc,rowid desc", id).map((v) => ({ ...v, atual: v.id === n.versao, partes: um("select count(*) n from trechos where versao=?", v.id).n })); else { const l = dentroDe(id).filter((x) => x.tipo === "arquivo" && !x.lixo); s.total = { arquivos: l.length, bytes: l.reduce((a, x) => a + x.tamanho, 0) }; } return s; }
 export function mover(ids, destino) { destino = pasta(destino); const l = ids.map(no); for (const n of l) if (destino && n.tipo === "pasta" && contem(n.id, destino)) throw new Aviso(`A pasta ${n.nome} não cabe dentro dela mesma.`); junto(() => { for (const n of l) if (n.pai !== destino) { const nome = nomeLivre(destino, n.nome, n.id); roda("update nos set pai=?,nome=?,busca=?,mudado=? where id=?", destino, nome, simples(`${nome} ${n.descricao}`), agora(), n.id); emitir("pasta", { id: n.pai }); } }); anotar("Moveu", l.length === 1 ? l[0].nome : `${l.length} itens`); emitir("pasta", { id: destino }); return { ok: true }; }
 /** Cópia sem novo envio: a versão nova aponta para as mesmas partes guardadas. */
 export function copiar(ids, destino) {

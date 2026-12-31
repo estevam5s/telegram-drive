@@ -2,8 +2,9 @@
 # Compila no Mac, envia só o Baú e troca o contêiner na VPS. Rodar de uma cópia fora do HD.
 # Volta: docker tag bau:anterior e recriar com o mesmo comando daqui.
 set -euo pipefail; cd "$(dirname "$0")/.."; H="${VPS_HOST:-root@77.216.203.35}"; S=(ssh -i "$HOME/.ssh/nexodesk-vps" -o BatchMode=yes "$H"); V="bau:$(date +%Y%m%d%H%M)"
-[ -d web/node_modules ] || npm --prefix web ci --no-audit --no-fund; npm --prefix web run build --silent >/dev/null
-COPYFILE_DISABLE=1 tar --no-xattrs -czf - package.json package-lock.json servidor web/dist deploy/Dockerfile | "${S[@]}" "set -e; mkdir -p /opt/bau; rm -rf /opt/bau/obra; mkdir /opt/bau/obra; cd /opt/bau/obra; tar xzf -; docker build -q -f deploy/Dockerfile -t $V . >/dev/null"
+# as telas são montadas noutro disco, porque o do Mac tem pouco espaço; OBRA=pasta troca o lugar
+O="${OBRA:-/Volumes/obraseo/bau-obra}"; mkdir -p "$O"; rsync -a --delete --exclude node_modules --exclude .next --exclude out web/ "$O/"; [ -d "$O/node_modules" ] || npm --prefix "$O" ci --no-audit --no-fund; (cd "$O" && npx next build >/dev/null); rsync -a --delete --exclude "._*" "$O/out/" web/out/
+COPYFILE_DISABLE=1 tar --no-xattrs -czf - package.json package-lock.json servidor web/out deploy/Dockerfile | "${S[@]}" "set -e; mkdir -p /opt/bau; rm -rf /opt/bau/obra; mkdir /opt/bau/obra; cd /opt/bau/obra; tar xzf -; docker build -q -f deploy/Dockerfile -t $V . >/dev/null"
 "${S[@]}" bash -s "$V" <<'R'
 set -e; V=$1; cd /opt/bau; mkdir -p dados
 # a chave que cifra os arquivos nasce uma vez. Perdeu a chave, perdeu tudo: ela tem cópia em /opt/seguranca-chaves
